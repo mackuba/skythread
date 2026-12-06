@@ -96,6 +96,21 @@ describe('fast paths', () => {
     expect((await metadata(response)).description).toBe('Posts tagged with #bun');
   });
 
+  test.each(['/', '/index.html'])('HEAD at %s returns headers without fetching', async (path) => {
+    const fetchAPI = mock(() => Promise.reject(new Error('Unexpected API request')));
+    const handle = createRequestHandler(HTML, { fetch: fetchAPI });
+
+    for (const query of ['', '?author=alice.example&post=3abc']) {
+      const response = await handle(request(query, 'UptimeRobot', 'HEAD', path));
+      expect(response.status).toBe(200);
+      expect(response.headers.get('content-type')).toBe('text/html; charset=utf-8');
+      expect(response.headers.get('vary')).toBe('User-Agent');
+      expect(response.body).toBeNull();
+    }
+
+    expect(fetchAPI).not.toHaveBeenCalled();
+  });
+
   test('rejects other paths and methods without fetching', async () => {
     const fetchAPI = mock(() => Promise.reject(new Error('Unexpected API request')));
     const handle = createRequestHandler(HTML, { fetch: fetchAPI });
@@ -104,10 +119,10 @@ describe('fast paths', () => {
       expect((await handle(request('', CHROME, 'GET', path))).status).toBe(404);
     }
 
-    for (const method of ['POST', 'HEAD', 'PUT', 'DELETE', 'OPTIONS']) {
+    for (const method of ['POST', 'PUT', 'DELETE', 'OPTIONS']) {
       const response = await handle(request('?hash=bun', CHROME, method));
       expect(response.status).toBe(405);
-      expect(response.headers.get('allow')).toBe('GET');
+      expect(response.headers.get('allow')).toBe('GET, HEAD');
     }
 
     expect(fetchAPI).not.toHaveBeenCalled();
